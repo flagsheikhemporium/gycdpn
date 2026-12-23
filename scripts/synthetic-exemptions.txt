@@ -1,0 +1,41 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+# Standing synthetic-seller exemptions — exact seller emails, one per line (THI-4066).
+#
+# Emails listed here match the canonical synthetic predicate
+# (scripts/synthetic-sellers.sql) but are sanctioned STANDING fixtures:
+# scripts/check-fixture-leaks.sh reports them with status "exempt" and
+# excludes them from the leak verdict and the scoped-cleanup worklist, and
+# scripts/daily-metrics.sh reports them in the separate synthetic_exempt
+# counters beside the synthetic strip. Exemption NEVER reclassifies a row as
+# organic (docs/ops-smoke-policy.md "Audit"): exempted sellers stay synthetic
+# for organic metrics, the feed exclusion and the is_synthetic flag — the
+# exemption only removes them from sweep/strip deletion-targeting and leak
+# counts.
+#
+# SECURITY-GATED FILE (Security verdict THI-4065, R4): any PR that touches
+# this file requires Security review before merge. Every entry must carry a
+# full-line '#' comment directly above it with an issue reference and the
+# reason the exemption stands; unexplained entries are rejected in review.
+# Entries are removed the day their reason lapses.
+#
+# EMPTY-FOREVER NORM: this list is expected to remain empty permanently.
+# Standing production accounts are provisioned directly into the first-party
+# identity space (docs/ops-smoke-policy.md "Two identity spaces") and never
+# need an entry. The file is kept as defense-in-depth scaffolding for future
+# identity collisions — an emergency valve, not an available carve-out: any
+# future entry requires the Security gate above PLUS an explicit, recorded
+# decision. With the list empty, both consumers build no exemption clause
+# and the dead-exemption alarm stays silent.
+#
+# Format contract — enforced fail-closed by both consumers (exit 2 on any
+# malformed line, never skip-and-continue; THI-4065 R1):
+#   - one exact email per line; full-line '#' comments and blank lines ignored
+#   - strict local@domain.tld; no wildcards, no quotes, no whitespace,
+#     no inline comments, max 254 chars
+#
+# Empty since 2026-12-15: the single entry this file once carried — the
+# thi822 feed-account standing exception to same-run cleanup (decision on
+# THI-822) — was removed when the account was migrated out of fixture
+# identity space to the first-party convention (THI-4074 Phase 3). Its
+# identity now lives in production space, where the canonical predicate
+# never reaches it.

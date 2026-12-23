@@ -1,0 +1,80 @@
+{
+  "_links": {
+    "self": { "href": "/v1/search?query=iphone%20tweedehands&offset=0&limit=25" },
+    "curies": [
+      {
+        "href": "https://api.marktplaats.nl/docs/v1/rels/{rel}.html",
+        "templated": true,
+        "name": "mp"
+      }
+    ]
+  },
+  "_embedded": {
+    "mp:search-result": [
+      {
+        "_links": {
+          "mp:advertisement": { "href": "/v1/advertisements/m2043998877" },
+          "mp:category": { "href": "/v1/categories/32/1234" },
+          "mp:seller": { "href": "/v1/users/231" },
+          "mp:advertisement-website-link": { "href": "http://link.marktplaats.nl/m2043998877", "type": "text/html" }
+        },
+        "_embedded": {
+          "mp:advertisement-image": {
+            "_links": {
+              "self": { "href": "/v1/images/857ca3aa-da33-4faf-b7eb-2eca6068d609" },
+              "mp:image-blob": { "href": "/v1/images/857ca3aa-da33-4faf-b7eb-2eca6068d609/{size}/blob", "templated": true },
+              "mp:image-meta": { "href": "/v1/images/857ca3aa-da33-4faf-b7eb-2eca6068d609/{size}/meta", "templated": true }
+            },
+            "imageId": 19,
+            "mediaId": "857ca3aa-da33-4faf-b7eb-2eca6068d609",
+            "status": "available"
+          }
+        },
+        "itemId": "m2043998877",
+        "title": "iPhone 13 128GB in nette staat",
+        "description": "Nette iPhone 13, lichte gebruikssporen, met doos.",
+        "categoryId": 1234,
+        "priceModel": { "modelType": "fixed", "askingPrice": 45000 },
+        "condition": "zo goed als nieuw",
+        "seller": { "sellerId": 231, "sellerName": "Verkoper" }
+      },
+      {
+        "_links": {
+          "mp:advertisement": { "href": "/v1/advertisements/m2043998878" },
+          "mp:category": { "href": "/v1/categories/31/2" }
+        },
+        "itemId": "m2043998878",
+        "title": "Tweedehands laptop met ongeldige prijsvorm",
+        "categoryId": 2,
+        "priceModel": { "modelType": "fixed", "askingPrice": "not-a-number" }
+      },
+      {
+        "_links": {
+          "mp:advertisement": { "href": "/v1/advertisements/m2043998879" },
+          "mp:category": { "href": "/v1/categories/99/9999" }
+        },
+        "itemId": "m2043998879",
+        "title": "Advertentie met onbekende categorie",
+        "categoryId": 9999,
+        "priceModel": { "modelType": "fixed", "askingPrice": 15000 }
+      },
+      {
+        "title": "Zonder itemId moet malformed tellen",
+        "categoryId": 1234,
+        "priceModel": { "modelType": "fixed", "askingPrice": 5000 }
+      },
+      {
+        "_links": {
+          "mp:advertisement": { "href": "/v1/advertisements/m2043998881" }
+        },
+        "itemId": "m2043998881",
+        "title": "Zonder categorie krijgt de query fallback, zonder conditie de default",
+        "priceModel": { "modelType": "fixed", "askingPrice": 8000 }
+      }
+    ]
+  },
+  "query": "iphone tweedehands",
+  "offset": 0,
+  "limit": 25,
+  "totalCount": 5
+}

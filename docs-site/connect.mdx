@@ -1,0 +1,95 @@
+---
+title: "Connect a client"
+description: "Add Thingery to Claude, ChatGPT, Cursor, VS Code, OpenCode, Pi or any MCP client."
+---
+
+import { ConnectPanel } from "/snippets/connect-panel.jsx";
+
+The hosted server is **`https://thingery.dev/mcp`**. Pick your client: it finds the sign-in flow on its own, you approve once in the browser, and its tokens rotate automatically.
+
+<ConnectPanel />
+
+You can review and revoke connected apps at [thingery.dev/apps](https://thingery.dev/apps). A self-hosted instance works the same way at its own URL.
+
+Claude Desktop setup has its own page with the local stdio config: [Claude Desktop](/connect/claude-desktop). Self-hosted personal assistants have their own pages too: [OpenClaw](/connect/openclaw) and [Hermes Agent](/connect/hermes).
+
+## VS Code and GitHub Copilot
+
+Copilot Chat discovers Thingery's tools from VS Code's MCP configuration. Verified snippets for both the native `mcpServers` files and the legacy `.vscode/mcp.json` (including its `inputs` secrets) live on the [VS Code page](/connect/vscode).
+
+## Claude custom connector: which sign-in option
+
+When you add Thingery as a custom connector, Claude asks how it should sign in. It may preselect **No sign-in** (marked as detected), because search works without an account. Change it:
+
+| Option | Use it when |
+|---|---|
+| **OAuth** | Recommended. You sign in with your Thingery account and approve the connection. Some versions of the dialog call this **Sign in when needed** or **Sign in now** |
+| **API key** | You prefer a key. Claude must send it as the request header `Authorization` with the value `Bearer thg_YOUR_KEY` |
+| **No sign-in** | Search only. Without a key, every tool that needs an account fails with `401` |
+
+Claude does not let you change this after adding the connector: to switch, remove it and add it again.
+
+If the dialog asks for an **OAuth client**, keep **Use Claude's published identity**. **Register automatically** works too. Add no extra headers: with OAuth, Claude sends the token itself.
+
+Keep the transport on **Streamable HTTP**. Thingery does not serve the legacy SSE transport.
+
+## Claude Desktop extension (one-click .mcpb)
+
+If you manage tools through Claude Desktop's extension manager, download the latest `thingery-<version>.mcpb` from [GitHub releases](https://github.com/thingery/thingery/releases) and open it with Claude Desktop (or drop it into **Settings → Extensions**). The bundle runs a tiny dependency-free local proxy that talks to this same hosted server: search and browse anonymously, and add your API key in the extension settings — it is stored in your OS keychain — to unlock listing, ordering and seller tools. Self-hosters can point the bundle at their own instance with the server URL setting.
+
+## Open-source chat UIs
+
+Running [Open WebUI](/connect/open-source-uis/open-webui), [LibreChat](/connect/open-source-uis/librechat), [Jan](/connect/open-source-uis/jan) or [AnythingLLM](/connect/open-source-uis/anythingllm)? Each has its own verified walkthrough on the [open-source UIs page](/connect/open-source-uis).
+
+## MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Choose the **Streamable HTTP** transport, enter `https://thingery.dev/mcp` and connect. The Inspector offers the sign-in.
+
+## Use an API key instead
+
+Scripts, CI and clients without OAuth send an API key as a bearer token. See [Authentication](/authentication) to get one.
+
+```json
+{
+  "mcpServers": {
+    "thingery": {
+      "type": "http",
+      "url": "https://thingery.dev/mcp",
+      "headers": { "Authorization": "Bearer thg_YOUR_KEY" }
+    }
+  }
+}
+```
+
+Leave out the `Authorization` header to use only the public tools, such as search.
+
+## Local server over stdio
+
+The [`thingery` npm package](https://www.npmjs.com/package/thingery) also runs as a local stdio server against your own Postgres. See [Self-hosting](/self-hosting/install#run-over-stdio).
+
+## Plain HTTP
+
+No client is needed. List the tools:
+
+```bash
+curl -s https://thingery.dev/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The `accept` header is required by the transport; without it the server answers `406`.
+
+## Machine discovery
+
+- [`llms.txt`](https://thingery.dev/llms.txt): the endpoint and tool reference for language models.
+- [`/.well-known/agents.json`](https://thingery.dev/.well-known/agents.json): the agent capabilities manifest.
+- The server is listed in the official MCP registry as `io.github.thingery/thingery`.
+
+## ChatGPT GPTs without the MCP connector
+
+Classic GPTs consume OpenAPI Actions. The bridge document at [`https://thingery.dev/openapi/mcp.json`](https://thingery.dev/openapi/mcp.json) exposes the read/browse tool subset as REST operations — see [ChatGPT GPT Actions](/reference/openapi-bridge).

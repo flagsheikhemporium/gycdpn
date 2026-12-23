@@ -1,0 +1,211 @@
+<!-- 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="acct.title">Account — Thingery</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="icon" href="/assets/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta property="og:title" content="Account — Thingery">
+  <meta property="og:description" content="Thingery is the open item database and MCP server for AI agents to list, find, and trade second-hand goods.">
+  <meta property="og:site_name" content="Thingery">
+  <meta property="og:url" content="https://thingery.dev/login.html">
+  <meta property="og:image" content="https://thingery.dev/assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://thingery.dev/assets/og-image.png">
+  <style>
+    /* THI-278: desktop layout fix — a readable, left-aligned column
+       (measure ~70ch) instead of a narrow 26rem strip, on the site design
+       tokens. Mobile keeps the narrow column, which
+       reads as intentional there. */
+    :root {
+      color-scheme: light dark;
+      --ink: #1a1d23;
+      --muted: #5c6470;
+      --line: rgba(127,127,127,.22);
+      --card: rgba(127,127,127,.07);
+      --accent: #0f7b6c;
+      --accent-2: #b7791f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e8eaee; --muted: #9aa3af; --card: rgba(127,127,127,.1); --accent: #2dd4bf; --accent-2: #f6c177; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 2rem 1.5rem 3rem; max-width: min(70ch, 44rem); margin-inline: auto;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.65;
+      color: var(--ink); background:
+      radial-gradient(1100px 420px at 12% -8%, rgba(15,123,108,.10), transparent 60%),
+      radial-gradient(800px 360px at 92% 0%, rgba(183,121,31,.08), transparent 55%);
+    }
+    .site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+      margin: 0 0 1.8rem; }
+    .site-header .brand { display: inline-flex; align-items: center; gap: .55rem;
+      font-weight: 750; font-size: 1.15rem; text-decoration: none; color: inherit; }
+    .site-header .brand .logo-mark { display: block; height: 26px; width: auto; }
+    .site-header nav { font-size: .95rem; }
+    .site-header nav a { margin-left: 1.1rem; text-decoration: none; color: var(--muted); }
+    .site-header nav a:hover { color: inherit; }
+    h1 { font-size: 1.5rem; letter-spacing: -.01em; margin: 0 0 .8rem; }
+    h2 { letter-spacing: -.01em; }
+    body > section { border-top: 1px solid var(--line); padding-top: 1.5rem; margin-top: 1.6rem; }
+    input { width: 100%; padding: .6rem .7rem; margin: .25rem 0 1rem; font: inherit;
+      border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button { padding: .6rem 1.2rem; font: inherit; font-weight: 600; border-radius: 10px; cursor: pointer;
+      border: 1px solid transparent; background: var(--accent); color: #fff; }
+    button:hover { filter: brightness(1.08); }
+    .toggle { margin-top: 1.5rem; font-size: .95rem; opacity: .85; }
+    .error { color: #e5484d; min-height: 1.4em; margin-bottom: .5rem; }
+    a { color: var(--accent); }
+    a:hover { filter: brightness(.9); }
+    .key { font-family: ui-monospace, Menlo, monospace; font-size: .9em; word-break: break-all;
+      background: var(--card); border: 1px solid var(--line); padding: .6rem .8rem; border-radius: 10px; margin: .5rem 0 1rem; }
+    /* Approved "Continue with ChatGPT" button format (OpenAI sign-in brand
+       guidelines): solid black, official logo asset, white label. */
+    .chatgpt-btn { display: inline-flex; align-items: center; gap: .55rem; background: #000; color: #fff;
+      padding: .55rem 1.15rem; font: inherit; font-weight: 500; border-radius: 10px; cursor: pointer;
+      border: 1px solid rgba(127,127,127,.5); text-decoration: none; }
+    .chatgpt-btn:hover { background: #222; filter: none; }
+    .chatgpt-btn img { width: 1.15rem; height: 1.15rem; display: block; }
+    #chatgpt-banner { font-size: .9rem; padding: .55rem .8rem; border-radius: 10px; margin: .6rem 0;
+      background: var(--card); }
+    #chatgpt-banner.error { background: transparent; }
+    #chatgpt-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55);
+      display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #chatgpt-modal-overlay[hidden] { display: none; } /* display:flex must not beat [hidden] */
+    #chatgpt-modal { background: canvas; color: canvastext; border: 1px solid rgba(127,127,127,.5);
+      border-radius: 12px; padding: 1.4rem 1.6rem; max-width: 24rem; text-align: center; }
+    #chatgpt-modal img { width: 1.6rem; height: 1.6rem; margin-bottom: .3rem; }
+    @media (max-width: 30rem) {
+      body { padding: 1.2rem 1rem 2.2rem; }
+      .site-header { flex-wrap: wrap; }
+    }
+    /* THI-445: EN/IT toggle, same pill as the other pages. */
+    .lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+    .lang-btn { display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-size: .78rem;
+      font-weight: 650; letter-spacing: .02em; padding: .32rem .62rem; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; }
+    .lang-btn:hover { color: var(--ink); }
+    .lang-btn .lang-flag { width: 1.15em; height: auto; border-radius: 2px; display: block; }
+    .lang-btn[aria-pressed="true"] { background: var(--card); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/"><img class="logo-mark" src="/assets/logo-mark.svg" alt="" width="26" height="26">Thingery</a>
+    <nav aria-label="Site" data-i18n-aria-label="nav.aria"><a href="https://github.com/thingery/thingery">GitHub</a></nav>
+    <div class="lang-switch" data-lang-switch></div>
+  </header>
+  <h1 data-i18n="acct.h1">Account</h1>
+
+  <!-- Callback banner for the ChatGPT OAuth round-trip (spec THI-193 §3.2/
+       §3.6): /api/me/chatgpt/callback redirects here with ?chatgpt=<slug>.
+       account.js maps the slug to fixed friendly copy — provider text and
+       token material never appear. -->
+  <p id="chatgpt-banner" hidden></p>
+
+  <section id="auth">
+    <h2 id="form-title" data-i18n="acct.formTitleSignup">Create your account</h2>
+    <p class="error" id="error"></p>
+    <form id="form">
+      <label><span data-i18n="acct.f.email">Email</span> <input type="email" id="email" autocomplete="email" required></label>
+      <label><span data-i18n="acct.f.pw">Password</span> <small data-i18n="acct.f.pwHint">(min 8 chars)</small> <input type="password" id="password" autocomplete="new-password" required></label>
+      <label><span data-i18n="acct.f.name">Name</span> <small data-i18n="acct.f.nameHint">(optional)</small> <input type="text" id="name" autocomplete="nickname"></label>
+      <button type="submit" id="submit" data-i18n="acct.submitSignup">Sign up</button>
+    </form>
+    <p class="toggle"><a href="#" id="mode" data-i18n="acct.modeToLogin">I already have an account — log in</a></p>
+    <!-- THI-5278: password recovery entry point. Login mode only — a signup
+         visitor has no password to forget; account.js toggles it in
+         syncAuthMode. -->
+    <p class="toggle"><a href="/forgot-password.html" id="forgot" data-i18n="acct.forgot" hidden>Forgot your password?</a></p>
+  </section>
+
+  <section id="done" hidden>
+    <h2 data-i18n="acct.done.h2">You're in</h2>
+    <p id="welcome"></p>
+
+    <!-- THI-441 (B3, spec THI-439 §6.4): seller demand strip — live wanted
+         listings per category. Hidden while there is nothing to show (or
+         until the wanted backend, THI-440, lands); account.js fills it from
+         /wanted/demand.json. -->
+    <div id="wanted-strip" hidden>
+      <h2 style="font-size:1.05rem"><span data-i18n="acct.wanted.h2">Buyers are looking for</span></h2>
+      <p id="wanted-demand" style="font-size:.9rem;opacity:.9"></p>
+    </div>
+
+    <h2 style="font-size:1.05rem"><span data-i18n="acct.connect.h2">Connect your AI assistant</span> <small data-i18n="acct.connect.small">(uses your assistant's own quota)</small></h2>
+    <ol style="padding-left:1.2rem">
+      <li style="margin-bottom:.7rem"><strong>Claude Desktop / Claude Code</strong><span data-i18n="acct.connect.li1.paste"> — paste this into the MCP config</span>
+        (<code>Settings → Developer → Edit Config</code>)<span data-i18n="acct.connect.li1.restart">, then restart the app:</span>
+        <div class="key" id="mcp-config"></div>
+        <button type="button" id="copy-config" data-i18n="acct.connect.copyConfig">Copy config</button>
+      </li>
+      <li style="margin-bottom:.7rem"><strong data-i18n="acct.connect.li2.strong">Claude web / ChatGPT with connectors</strong><span data-i18n="acct.connect.li2.add"> — add a custom connector with
+        the URL </span><span class="key" style="display:inline;padding:.1rem .4rem" id="mcp-url"></span>
+        <button type="button" id="copy-url" style="margin-left:.3rem" data-i18n="acct.connect.copyUrl">Copy URL</button>
+        <span data-i18n="acct.connect.li2.header"> and set the header </span><code>Authorization: Bearer &lt;your key&gt;</code>.
+      </li>
+      <li data-i18n-html="acct.connect.li3"><strong>Any other MCP client</strong> — same URL and key; the server speaks standard Streamable HTTP.</li>
+    </ol>
+
+    <h2 style="font-size:1.05rem" data-i18n="acct.talk.h2">Then just talk to your assistant</h2>
+    <ul style="padding-left:1.2rem">
+      <li data-i18n-html="acct.talk.li1"><em>"Sell my Diplomat fountain pen, good condition, 120 euros"</em></li>
+      <li data-i18n-html="acct.talk.li2"><em>"Find me a used Sony camera under 300 euros on Thingery"</em></li>
+    </ul>
+
+    <h2 style="font-size:1.05rem" data-i18n="acct.key.h2">Your seller API key</h2>
+    <p id="key-note" style="font-size:.9rem;opacity:.85" data-i18n="acct.keyNote">Keep it private — it publishes listings as you. It is shown only when created or regenerated.</p>
+    <div class="key" id="apikey"></div>
+    <p class="error" id="key-error"></p>
+    <p><button type="button" id="regen" data-i18n="acct.regen">Regenerate key</button> · <a href="/apps" data-i18n="acct.apps">Connected applications</a> · <a href="#" id="logout" data-i18n="acct.logout">Log out</a></p>
+
+    <!-- Bring-your-own LLM key (spec THI-186 Phase 1 / THI-189): the chat
+         assistant can run on the seller's own OpenAI-compatible key. -->
+    <h2 style="font-size:1.05rem"><span data-i18n="acct.byo.h2">Use your own model</span> <small data-i18n="acct.byo.small">(for the chat assistant)</small></h2>
+    <p style="font-size:.9rem;opacity:.85" data-i18n="acct.byo.p">Store an OpenAI-compatible API key and the assistant chats on your key instead of Thingery's. The key is encrypted at rest and verified once before saving — it is never shown again.</p>
+    <p id="byo-status" style="font-size:.9rem"></p>
+    <form id="byo-form" hidden>
+      <label><span data-i18n="acct.byo.key">API key</span> <input type="password" id="byo-key" autocomplete="off" placeholder="sk-…" required></label>
+      <label><span data-i18n="acct.byo.model">Model</span> <small data-i18n="acct.byo.modelHint">(tool-calling, e.g. gpt-4o-mini)</small> <input type="text" id="byo-model" placeholder="gpt-4o-mini" required></label>
+      <label><span data-i18n="acct.byo.base">Base URL</span> <small data-i18n="acct.byo.baseHint">(optional, any OpenAI-compatible endpoint)</small> <input type="url" id="byo-base" placeholder="https://api.openai.com/v1"></label>
+      <label><span data-i18n="acct.byo.label">Label</span> <small data-i18n="acct.f.nameHint">(optional)</small> <input type="text" id="byo-label" placeholder="My OpenAI key" data-i18n-placeholder="acct.byo.labelPh"></label>
+      <p class="error" id="byo-error"></p>
+      <p><button type="submit" id="byo-save" data-i18n="acct.byo.save">Save &amp; verify</button> <button type="button" id="byo-remove" hidden data-i18n="acct.byo.remove">Remove</button></p>
+    </form>
+
+    <!-- ChatGPT-plan connection (spec THI-193 §3.6, PR-4): hidden until
+         /api/me/chatgpt reports enabled:true — flag off leaves zero UI
+         footprint on this page. -->
+    <section id="chatgpt" hidden>
+      <h2 style="font-size:1.05rem"><span data-i18n="acct.cg.h2">Use your ChatGPT plan</span> <small data-i18n="acct.cg.small">(for the chat assistant)</small></h2>
+      <p style="font-size:.9rem;opacity:.85" data-i18n="acct.cg.p">Connect your ChatGPT account and eligible chat turns run on your ChatGPT plan instead of a Thingery key. You can disconnect anytime.</p>
+      <p id="chatgpt-status" style="font-size:.9rem"></p>
+      <p id="chatgpt-usage" hidden style="font-size:.9rem;opacity:.85" data-i18n-html="acct.cg.usage">Your ChatGPT plan's usage limits apply — manage them in <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">ChatGPT → Settings → Usage</a>.</p>
+      <p><a class="chatgpt-btn" id="chatgpt-connect" href="/api/me/chatgpt/connect" hidden><img src="/assets/chatgpt-logo-white.svg" alt="" width="21" height="21"><span data-i18n="acct.cg.connect">Continue with ChatGPT</span></a></p>
+      <p class="error" id="chatgpt-error"></p>
+      <p><button type="button" id="chatgpt-disconnect" hidden data-i18n="acct.cg.disconnect">Disconnect</button></p>
+    </section>
+
+    <!-- First-connect confirmation (spec §3.6 + OpenAI UX guidelines): shown
+         once per browser while the plan is connected; account.js remembers the
+         dismissal locally. -->
+    <div id="chatgpt-modal-overlay" hidden>
+      <div id="chatgpt-modal" role="dialog" aria-modal="true" aria-labelledby="chatgpt-modal-title">
+        <img src="/assets/chatgpt-logo-white.svg" alt="">
+        <h3 id="chatgpt-modal-title" style="margin:.2rem 0 .4rem" data-i18n="acct.cg.modal.title">You're using your ChatGPT plan</h3>
+        <p style="font-size:.9rem;opacity:.85" data-i18n="acct.cg.modal.p">Eligible requests in this assistant now use your ChatGPT plan. You can review usage and limits anytime in ChatGPT settings.</p>
+        <button type="button" id="chatgpt-modal-ok" data-i18n="acct.cg.modal.ok">Got it</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="/i18n.js"></script>
+  <script type="module" src="/account.js"></script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+// THI-4574 Phase 1 PR 2 — source registry + loader (spec `spec` rev 2 §3,
+// §6, §7; THI-4575 T5). Offline suite: pins the §6 cadence/retention table,
+// the §7 filtering data (condition/category maps, caps), T5's env-names-only
+// + unknown-field-rejection fail-closed posture, and the §7.7 provenance
+// gate (RED sources structurally absent). The category slug enum is
+// re-pinned against db/schema.sql so the registry cannot drift from the DB.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { adapterSourceKeys } from "../src/external/adapters/index.js";
+import {
+  externalSourceKeys,
+  getExternalSource,
+  loadExternalRegistry,
+  parseExternalRegistry,
+  REGISTRY_CATEGORY_SLUGS,
+  resetExternalRegistryForTests,
+} from "../src/external/registry.js";
+
+/** Read the raw registry JSON (same file the loader resolves — no tsconfig
+ *  JSON-import machinery needed). */
+const base = (): Record<string, unknown> =>
+  structuredClone(
+    JSON.parse(
+      readFileSync(fileURLToPath(new URL("../src/external/registry.json", import.meta.url)), "utf8"),
+    ) as Record<string, unknown>,
+  );
+
+afterEach(() => {
+  resetExternalRegistryForTests();
+});
+
+describe("external registry — shape + provenance gate (spec §7.7)", () => {
+  it("loader resolves registry.json beside the module and validates it", () => {
+    const loaded = loadExternalRegistry();
+    expect(loaded.map((s) => s.key)).toEqual(["allegro", "ebay", "marktplaats", "reverb"]);
+    expect(loaded).toEqual(parseExternalRegistry(base()));
+  });
+
+  it("loads exactly the 4 GREEN sources (discogs retired — ADR 0015, THI-4885)", () => {
+    expect(externalSourceKeys()).toEqual(["allegro", "ebay", "marktplaats", "reverb"]);
+    // THI-4885 retirement pin: the broken/ToS-non-compliant source must stay
+    // out of BOTH the registry and the adapter factory.
+    expect(adapterSourceKeys()).toEqual(["allegro", "ebay", "marktplaats", "reverb"]);
+    expect(getExternalSource("discogs")).toBeNull();
+    expect(adapterSourceKeys()).not.toContain("discogs");
+  });
+
+  it("RED sources are structurally un-ingestable: absent, and getExternalSource refuses unknown keys", () => {
+    for (const red of ["grailed", "vinted", "kleinanzeigen", "craigslist", "fb-marketplace", "facebook"]) {
+      expect(getExternalSource(red)).toBeNull();
+    }
+    expect(getExternalSource("reverb")).not.toBeNull();
+    expect(getExternalSource("Reverb")).toBeNull(); // keys are exact slugs
+    expect(getExternalSource("")).toBeNull();
+    expect(getExternalSource("reverb; drop table x")).toBeNull();
+  });
+
+  it("every source carries attribution + legal_note + display_name (spec §9)", () => {
+    for (const key of externalSourceKeys()) {
+      const s = getExternalSource(key)!;
+      expect(s.display_name.length).toBeGreaterThan(0);
+      expect(s.attribution.startsWith("Listing data from")).toBe(true);
+      expect(s.legal_note).toContain("verify availability");
+    }
+  });
+
+  it("api_base is https origin-only; redirect domains are exact hosts, lowercase, no wildcards", () => {
+    for (const key of externalSourceKeys()) {
+      const s = getExternalSource(key)!;
+      const u = new URL(s.api_base);
+      expect(u.protocol).toBe("https:");
+      expect(u.search).toBe("");
+      expect(u.hash).toBe("");
+      expect(u.username).toBe("");
+      for (const host of s.redirect_domains) {
+        expect(host).toMatch(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/);
+        expect(host).not.toContain("*");
+        expect(host).not.toContain("/");
+      }
+    }
+    // eBay sells across country sites: the registry lists the exact hosts,
+    // never a wildcard (THI-4575 T2). THI-4858 adds the EU marketplace
+    // hosts the new queries deep-link to (it/de/fr/es; co.uk predates).
+    expect(getExternalSource("ebay")!.redirect_domains).toEqual([
+      "www.ebay.com", "www.ebay.co.uk", "www.ebay.de", "www.ebay.it", "www.ebay.fr", "www.ebay.es",
+    ]);
+  });
+});
+
+describe("external registry — §6 cadence/retention table pinned", () => {
+  // Spec §6 verbatim: source → [revalidate_h, stale_after_h, remove_after_h,
+  // raw_retention_d, max_listings].
+  const EXPECTED: Record<string, [number, number, number, number, number]> = {
+    reverb: [24, 48, 168, 30, 5000],
+    ebay: [6, 24, 48, 7, 10000], // THI-4858: 10k headroom (was 5000)
+    allegro: [24, 72, 168, 30, 2000],
+    marktplaats: [12, 48, 168, 30, 2000],
+  };
+
+  it("per-source cadence/staleness/removal/retention/caps match the spec table", () => {
+    for (const [key, [revalidate, stale, remove, retention, max]] of Object.entries(EXPECTED)) {
+      const s = getExternalSource(key)!;
+      expect([s.revalidate_hours, s.stale_after_hours, s.remove_after_hours, s.raw_retention_days, s.backfill.max_listings]).toEqual([
+        revalidate, stale, remove, retention, max,
+      ]);
+      expect(s.remove_after_hours).toBeGreaterThan(s.stale_after_hours);
+    }
+  });
+
+  it("backfill query sets and caps match the spec (4×1250 big sources, 2×1000 expansion sources; ebay 26×385 → 10k)", () => {
+    for (const [key, queries, cap] of [
+      ["reverb", 4, 1250], ["ebay", 26, 385],
+      ["allegro", 2, 1000], ["marktplaats", 2, 1000],
+    ] as const) {
+      const s = getExternalSource(key)!;
+      expect(s.backfill.queries.length).toBe(queries);
+      expect(s.backfill.cap_per_query).toBe(cap);
+      for (const q of s.backfill.queries) expect(q.q.length).toBeGreaterThanOrEqual(3);
+    }
+    // eBay filters by numeric category id; anonymous sources don't.
+    expect(getExternalSource("ebay")!.backfill.queries.every((q) => q.category !== undefined)).toBe(true);
+    expect(getExternalSource("reverb")!.backfill.queries.every((q) => q.category === undefined)).toBe(true);
+  });
+
+  it("THI-4858: ebay queries carry verified marketplace scoping + PT filter, and every query category is mapped", () => {
+    const ebay = getExternalSource("ebay")!;
+    const queries = ebay.backfill.queries;
+
+    // Marketplace mix: 8 US + 4 each DE/IT/FR/ES + 2 PT-via-EBAY_ES.
+    const counts: Record<string, number> = {};
+    for (const q of queries) counts[q.marketplace!] = (counts[q.marketplace!] ?? 0) + 1;
+    expect(counts).toEqual({ EBAY_US: 8, EBAY_DE: 4, EBAY_IT: 4, EBAY_FR: 4, EBAY_ES: 6 });
+    expect(queries.every((q) => q.marketplace !== undefined)).toBe(true);
+
+    // PT has no own eBay marketplace (live-verified 2026-12-21: EBAY_PT is
+    // rejected with the supported list). Its coverage rides EBAY_ES with a
+    // single-country location filter (braces form is silently ignored).
+    const pt = queries.filter((q) => q.filter !== undefined);
+    expect(pt.length).toBe(2);
+    for (const q of pt) {
+      expect(q.marketplace).toBe("EBAY_ES");
+      expect(q.filter).toMatch(/^itemLocationCountry:[A-Z]{2}$/);
+    }
+    expect(queries.filter((q) => q.marketplace === "EBAY_ES").length).toBe(4 + pt.length);
+
+    // End-to-end mapping guarantee: every query's category id has a
+    // category_map entry — otherwise the quality gate would silently drop
+    // the whole query (unmapped_category).
+    for (const q of queries) {
+      expect(ebay.category_map[q.category!]).toBeDefined();
+    }
+    // New product families map into the existing registry slugs (nearest
+    // category, no schema extension): consoles → games, watches →
+    // accessories, drones → cameras, EU phones (9355) → phones.
+    expect(ebay.category_map).toMatchObject({ "139971": "games", "14324": "accessories", "181016": "cameras", "9355": "phones" });
+  });
+
+  it("auth modes + env NAMES match the spec (values can never enter the file)", () => {
+    expect(getExternalSource("reverb")!.auth).toEqual({
+      mode: "none", optional: true, env_names: { token: "REVERB_TOKEN" },
+    });
+    expect(getExternalSource("ebay")!.auth).toEqual({
+      mode: "client_credentials", optional: false,
+      env_names: { client_id: "EBAY_CLIENT_ID", client_secret: "EBAY_CLIENT_SECRET" },
+    });
+    expect(getExternalSource("allegro")!.auth.mode).toBe("client_credentials");
+    expect(getExternalSource("marktplaats")!.auth).toEqual({
+      mode: "none", optional: true,
+      env_names: { client_id: "MARKTPLAATS_CLIENT_ID", client_secret: "MARKTPLAATS_CLIENT_SECRET" },
+    });
+    // T5: no value-shaped strings anywhere — every env-shaped string is
+    // ALL_CAPS_SNAKE (a pasted token/secret cannot satisfy this).
+    const whole = JSON.stringify(base());
+    expect(whole).not.toMatch(/sk-[A-Za-z0-9]|eyJ[A-Za-z0-9_-]{10,}/); // API keys / JWTs
+  });
+});
+
+describe("external registry — §7 filtering data", () => {
+  it("condition maps cover the research §2.2 rows; default 'good' only for absent conditions", () => {
+    const reverb = getExternalSource("reverb")!;
+    expect(reverb.condition_map).toMatchObject({ "brand-new": "new", mint: "like_new", "very-good": "good", fair: "fair", poor: "poor", "non-functioning": "poor" });
+    const ebay = getExternalSource("ebay")!;
+    expect(ebay.condition_map).toMatchObject({ "1000": "new", "2000": "like_new", "6000": "fair", "7000": "poor" });
+    for (const key of externalSourceKeys()) {
+      expect(getExternalSource(key)!.condition_default_when_absent).toBe("good");
+    }
+  });
+
+  it("eBay condition map is the canonical ConditionID table, shared with the platform's eBay CSV import", () => {
+    // The platform's seller import (ebay-import/ebay-listing.ts) copies this
+    // table: change both together. Rounding is conservative: 4000 Very Good
+    // sits below eBay's own 2750 Like New, and 1750 is unused but defective.
+    expect(getExternalSource("ebay")!.condition_map).toEqual({
+      "1000": "new", // New
+      "1500": "like_new", // New other / open box
+      "1750": "good", // New with defects
+      "2000": "like_new", // Certified refurbished
+      "2010": "like_new", // Excellent refurbished
+      "2020": "good", // Very good refurbished
+      "2030": "good", // Good refurbished
+      "2500": "good", // Seller refurbished
+      "2750": "like_new", // Like New
+      "3000": "good", // Used
+      "4000": "good", // Very Good
+      "5000": "good", // Good
+      "6000": "fair", // Acceptable
+      "7000": "poor", // For parts or not working
+    });
+  });
+
+  it("category maps target only real Thingery slugs (re-pinned against db/schema.sql)", () => {
+    // Parse the categories seed out of the schema so drift fails here, not
+    // in production browse filtering.
+    const schema = readFileSync(new URL("../db/schema.sql", import.meta.url), "utf8");
+    const seeded = new Set<string>();
+    for (const m of schema.matchAll(/^\s+\('([a-z0-9-]+)',/gm)) seeded.add(m[1]!);
+    expect(seeded.size).toBeGreaterThan(30);
+    expect([...REGISTRY_CATEGORY_SLUGS].every((s) => seeded.has(s))).toBe(true);
+
+    for (const key of externalSourceKeys()) {
+      const s = getExternalSource(key)!;
+      for (const slug of Object.values(s.category_map)) {
+        expect(REGISTRY_CATEGORY_SLUGS).toContain(slug);
+        expect(seeded.has(slug)).toBe(true);
+      }
+      for (const slug of Object.values(s.condition_map)) {
+        expect(["new", "like_new", "good", "fair", "poor"]).toContain(slug);
+      }
+    }
+  });
+});
+
+describe("external registry — T5 fail-closed loader", () => {
+  it("rejects an unknown field at the top level of a source", () => {
+    const raw = base();
+    (raw.reverb as Record<string, unknown>).unknown_field = true;
+    expect(() => parseExternalRegistry(raw)).toThrow(/unknown_field/);
+  });
+
+  it("rejects an unknown field nested inside auth and inside backfill", () => {
+    const raw = base();
+    ((raw.ebay as Record<string, unknown>).auth as Record<string, unknown>).session = "x";
+    expect(() => parseExternalRegistry(raw)).toThrow(/auth.*Unrecognized key: .session./);
+
+    const raw2 = base();
+    const backfill = (raw2.reverb as Record<string, unknown>).backfill as Record<string, unknown>;
+    (backfill as Record<string, unknown>).cap_per_page = 10;
+    expect(() => parseExternalRegistry(raw2)).toThrow(/backfill.*cap_per_page/);
+  });
+
+  it("rejects wrong types, missing fields, and a source key that mismatches its own field", () => {
+    const raw = base();
+    (raw.allegro as Record<string, unknown>).revalidate_hours = "24";
+    expect(() => parseExternalRegistry(raw)).toThrow(/revalidate_hours/);
+
+    const raw2 = base();
+    delete (raw2.marktplaats as Record<string, unknown>).stale_after_hours;
+    expect(() => parseExternalRegistry(raw2)).toThrow(/stale_after_hours/);
+
+    const raw3 = base();
+    ((raw3.allegro as Record<string, unknown>).key as string) = "allegro-pl";
+    expect(() => parseExternalRegistry(raw3)).toThrow(/key/);
+  });
+
+  it("rejects broken invariants: remove_after ≤ stale_after, non-https api_base, wildcard host, value-shaped env", () => {
+    const raw = base();
+    (raw.reverb as Record<string, unknown>).remove_after_hours = 24;
+    expect(() => parseExternalRegistry(raw)).toThrow(/remove_after_hours/);
+
+    const raw2 = base();
+    (raw2.ebay as Record<string, unknown>).api_base = "http://api.ebay.com";
+    expect(() => parseExternalRegistry(raw2)).toThrow(/api_base/);
+
+    const raw3 = base();
+    (raw3.allegro as Record<string, unknown>).redirect_domains = ["*.allegro.pl"];
+    expect(() => parseExternalRegistry(raw3)).toThrow(/redirect_domains|redirect host/);
+
+    const raw4 = base();
+    ((raw4.allegro as Record<string, unknown>).auth as Record<string, unknown>).env_names = { client_id: "super-secret-id-value", client_secret: "super-secret-secret-value" };
+    expect(() => parseExternalRegistry(raw4)).toThrow(/ALL_CAPS_SNAKE|must match pattern/);
+
+    const raw5 = base();
+    (raw5.reverb as Record<string, unknown>).revalidate_hours = 0;
+    expect(() => parseExternalRegistry(raw5)).toThrow(/revalidate_hours/);
+
+    const raw6 = base();
+    const backfill = (raw6.reverb as Record<string, unknown>).backfill as Record<string, unknown>;
+    backfill.max_listings = 99999; // > cap × queries
+    expect(() => parseExternalRegistry(raw6)).toThrow(/max_listings/);
+  });
+
+  it("rejects an unknown marketplace id and a non-whitelisted Browse filter (THI-4858: Browse silently falls back to EBAY_US / ignores unknown filters)", () => {
+    const raw = base();
+    const q0 = ((raw.ebay as Record<string, unknown>).backfill as { queries: Record<string, unknown>[] }).queries[0]!;
+    q0.marketplace = "EBAY_PT"; // live-verified unsupported — enum must refuse
+    expect(() => parseExternalRegistry(raw)).toThrow(/marketplace/);
+
+    const raw2 = base();
+    const q1 = ((raw2.ebay as Record<string, unknown>).backfill as { queries: Record<string, unknown>[] }).queries[0]!;
+    q1.marketplace = "EBAY_USA"; // typo would silently pollute US results
+    expect(() => parseExternalRegistry(raw2)).toThrow(/marketplace/);
+
+    const raw3 = base();
+    const q2 = ((raw3.ebay as Record<string, unknown>).backfill as { queries: Record<string, unknown>[] }).queries[0]!;
+    q2.filter = "itemLocationCountry:{PT}"; // braces are silently ignored by Browse
+    expect(() => parseExternalRegistry(raw3)).toThrow(/itemLocationCountry/);
+
+    const raw4 = base();
+    const q3 = ((raw4.ebay as Record<string, unknown>).backfill as { queries: Record<string, unknown>[] }).queries[0]!;
+    q3.filter = "hidingOptions:SOMETHING"; // not the whitelisted filter field
+    expect(() => parseExternalRegistry(raw4)).toThrow(/itemLocationCountry/);
+  });
+
+  it("succeeds on a clean deep clone (validation is structural, not identity)", () => {
+    expect(() => parseExternalRegistry(base())).not.toThrow();
+  });
+});

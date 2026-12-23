@@ -1,0 +1,84 @@
+{
+  "name": "thingery",
+  "version": "0.3.0",
+  "description": "Thingery is the open item database and MCP server for AI agents to list, find, and trade second-hand goods.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "modelcontextprotocol",
+    "marketplace",
+    "second-hand",
+    "secondhand",
+    "classifieds",
+    "thingery"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "mcpName": "io.github.thingery/thingery",
+  "bin": {
+    "thingery": "dist/index.js",
+    "thingery-import": "dist/import-cli/main.js"
+  },
+  "files": [
+    "dist",
+    "db",
+    "public",
+    "!public/demos",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thingery/thingery"
+  },
+  "homepage": "https://thingery.dev",
+  "bugs": {
+    "url": "https://github.com/thingery/thingery/issues"
+  },
+  "scripts": {
+    "build": "tsc && node -e \"require('fs').copyFileSync('src/external/registry.json','dist/external/registry.json')\"",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "sync:external": "tsx scripts/external-sync.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "backfill:reencode": "tsx scripts/reencode-existing-uploads.ts",
+    "backfill:embeddings": "tsx scripts/backfill-embeddings.ts",
+    "backfill:address-default": "tsx scripts/backfill-first-default-address.ts",
+    "backfill:external-images": "tsx scripts/backfill-external-images.ts",
+    "docs:tools": "tsx scripts/gen-tool-docs.ts",
+    "openapi:lint": "tsx scripts/gen-openapi-doc.ts && redocly lint --extends recommended .openapi-bridge.json",
+    "gen:mcpb-manifest": "tsx scripts/gen-mcpb-manifest.ts",
+    "build:mcpb": "npm run gen:mcpb-manifest && node scripts/pack-mcpb.mjs",
+    "eval:extraction": "tsx scripts/extraction-eval.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "ops:onboard-shop": "tsx scripts/onboard-shop.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@simplewebauthn/server": "^13.3.3",
+    "express": "^5.3.0",
+    "jose": "^6.2.17",
+    "pg": "^8.13.1",
+    "sharp": "0.35.6",
+    "stripe": "^23.0.0",
+    "tsx": "^4.19.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@redocly/cli": "^2.6.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.11.10",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

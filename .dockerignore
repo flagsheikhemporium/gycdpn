@@ -1,0 +1,14 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+node_modules
+dist
+# .env* (not just .env): .env.bak-* snapshots must never ship in a build
+# context (THI-1363); the Dockerfile copies explicit paths, this is defense
+# in depth for future COPY patterns.
+.env*
+.git
+.github
+tests
+# scripts/ ships in the runtime image (Dockerfile COPY scripts — backfill
+# tooling, docs/deploy-vps.md §3.1); only env snapshots and metrics stay out.
+*.log
+.DS_Store

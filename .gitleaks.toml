@@ -1,0 +1,89 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+# Gitleaks configuration for Thingery.
+# Used by the secret-scan job in .github/workflows/ci.yml.
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+
+# Keep the full default gitleaks ruleset (AWS keys, GitHub tokens, etc.) and
+# add Thingery-specific rules on top.
+[extend]
+useDefault = true
+
+# Thingery seller API keys: "thg_" followed by 24 random bytes in base64url
+# (32 chars; see newSellerKey in src/auth.ts). Length floor of 20 keeps the
+# rule matching even if the key format is tweaked, while ignoring the
+# "Bearer thg_... API key" placeholder strings used in error messages.
+[[rules]]
+id = "thingery-seller-api-key"
+description = "Thingery seller API key"
+regex = '''\bthg_[A-Za-z0-9_-]{20,}\b'''
+keywords = ["thg_"]
+tags = ["secret", "thingery"]
+
+# Thingery session bearers: "thgs_" followed by the signed session cookie value
+# (seller UUID, issued-at timestamp and base64url MAC, dot-separated; see
+# signSession in src/auth.ts). The UUID alone is 36 chars, so a real value is
+# far longer than the length floor of 40, which ignores the "thgs_..." and
+# "thgs_session" style placeholders used in docs and tests.
+[[rules]]
+id = "thingery-session-bearer"
+description = "Thingery session bearer"
+regex = '''\bthgs_[A-Za-z0-9._-]{40,}\b'''
+keywords = ["thgs_"]
+tags = ["secret", "thingery"]
+
+# False positive (2026-10-14): "definitely-wrong-hunter2" is the fake login
+# password used by tests/security-events.test.ts to assert that login-failure
+# events do not echo credential material. It is a test fixture, never a real
+# credential — but the generic-api-key rule flags it, and because CI scans all
+# refs, one branch carrying it fails the gitleaks job for every open PR.
+# Scoped to this exact string so any other occurrence still fails the scan.
+#
+# False positive (2026-10-15): tests/llm-credentials.test.ts feeds the BYO
+# verify-probe functions with fixture keys ("byo_test_key_…", e.g.
+# byo_test_key_verify_ok — 3.7 Shannon entropy trips generic-api-key).
+# Per Security review THI-191 N1, only the exact flagged fixtures are
+# allowlisted (entropy is the trigger, prefix is not a defense); everything
+# else in the byo_test_ namespace must stay under the 3.5 entropy floor.
+#
+# False positive (2026-10-27): docs/adr/0006-buyer-alert-channel.md describes
+# the rejected email-push alternative as "a new delivery surface (SMTP
+# provider, secrets on the VPS, bounce/complaint handling)" — prose, never a
+# credential, but generic-api-key reads the 16-char token "bounce/complaint"
+# as a key following the word "secrets". Scoped to the exact phrase; the
+# history scan still trips on the commits that introduced the wording, so the
+# allowlist (not a reword) is the durable fix — same pattern as the fixtures
+# above.
+#
+# False positive (2026-12-16): tests/mcpb-secret-scan.test.ts (THI-4309)
+# packs a credential-shaped fixture into a *binary* bundle member to assert
+# the .mcpb secret-scan gate fails closed on it. The fixture is deliberately
+# NOT generator-shaped: real seller keys from newSellerKey are always thg_ +
+# exactly 32 base64url chars (24 random bytes), so the 27-char fixture value
+# below cannot be a live key. Same all-refs failure mode as the hunter2
+# fixture above: one branch carrying it fails the gitleaks job for every
+# open PR. Scoped to the exact string so any other occurrence still fails
+# the scan.
+
+# False positive (2026-12-16, THI-4309): tests/mcpb-secret-scan.test.ts packs a
+# binary fixture containing a fake Thingery key to prove the .mcpb bundle
+# secret-scan gate fails closed on credential-shaped bytes (the regression the
+# old grep -I scanner silently missed). One commit of PR #666's branch history
+# carried the literal, and because CI scans all refs, the history scan trips
+# for every later run of that branch — same mechanism as the 2026-10-14 case.
+# The fixture is now assembled at runtime, but the allowlist (not a reword) is
+# the durable fix for the already-pushed history. Scoped to this exact string
+# so any other thg_… occurrence still fails the scan. Written in
+# character-class form so this config file itself never matches the rule
+# above.
+[allowlist]
+description = "Known test fixtures (fake credentials used by tests)"
+regexes = [
+  '''thg_[r][e][g][t][e][s][t]0123456789abcdef''',
+  '''definitely-wrong-hunter2''',
+  '''byo_test_key_verify_401''',
+  '''byo_test_key_verify_404''',
+  '''byo_test_key_verify_g2''',
+  '''byo_test_key_verify_g2b''',
+  '''bounce/complaint''',
+  '''thg_regtest0123456789abcdef''',
+]
